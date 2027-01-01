@@ -94,4 +94,11 @@ jobs:
           test -f 'packages/Codex 工作台-安装程序.exe'
           test -f 'packages/Codex 工作台.dmg'
           test -f 'packages/Codex 工作台.AppImage'
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 工作台 $GITHUB_REF_NAME" --notes-file RELEASE.md packages/*
+          version="${GITHUB_REF_NAME#v}"
+          cp 'packages/Codex 工作台-安装程序.exe' "Codex-Workbench-Setup-${version}.exe"
+          cp 'packages/Codex 工作台.dmg' "Codex-Workbench-${version}.dmg"
+          cp 'packages/Codex 工作台.AppImage' "Codex-Workbench-${version}.AppImage"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 工作台 $GITHUB_REF_NAME" --notes-file RELEASE.md \
+            "Codex-Workbench-Setup-${version}.exe" \
+            "Codex-Workbench-${version}.dmg" \
+            "Codex-Workbench-${version}.AppImage"
