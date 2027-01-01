@@ -1,0 +1,10 @@
+dist/
+native/build/
+*.egg-info/
+__pycache__/
+dependencies/
+*.log
+*.keystore
+*.key
+.env
+.DS_Store
