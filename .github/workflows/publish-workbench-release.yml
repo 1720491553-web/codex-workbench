@@ -1,0 +1,40 @@
+name: 补发布工作台 v1.0.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.0.0
+          persist-credentials: false
+      - name: 下载已构建的安装包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p packages
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            -o win.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/18413938351/zip"
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            -o linux.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/18414721843/zip"
+          unzip -q win.zip -d packages
+          unzip -q linux.zip -d packages
+          ls -l packages
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv 'packages/Codex 工作台-安装程序.exe' 'Codex-Workbench-Setup-1.0.0.exe'
+          mv 'packages/Codex 工作台.AppImage' 'Codex-Workbench-1.0.0.AppImage'
+          gh release create v1.0.0 --verify-tag \
+            --title "Codex 工作台 v1.0.0" \
+            --notes-file RELEASE.md \
+            'Codex-Workbench-Setup-1.0.0.exe' \
+            'Codex-Workbench-1.0.0.AppImage'
