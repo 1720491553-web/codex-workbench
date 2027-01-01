@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-native-workbench"
+version = "1.0.0"
+license = "LicenseRef-MITNC-1.0"
+authors = [{name="1720491553-web"}]
+description = "Codex 工作台"
+requires-python = ">=3.11"
+dependencies = ["codex-native-core>=4,<5","codex-native-remote>=2,<3"]
+
+[project.scripts]
+codex-workbench = "codex_workbench.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
