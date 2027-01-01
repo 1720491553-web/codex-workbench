@@ -1,0 +1,97 @@
+name: Codex 工作台 · 原生构建与发布
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, native-desktop]
+    tags: ['v*']
+  schedule:
+    - cron: '15 2 * * 1'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: offscreen
+      CODEX_SUITE_QA: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 加载共享模块
+        run: python native/sync.py ${{ github.event_name == 'schedule' && '--update' || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - run: npm ci --ignore-scripts --no-audit
+        working-directory: dependencies/codex-mobile
+      - run: node --test tests/*.test.js
+        working-directory: dependencies/codex-mobile
+      - name: Linux 桌面依赖
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 fonts-noto-cjk
+          curl --fail -L https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o "$RUNNER_TEMP/appimagetool"
+          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "ARCH=x86_64" >> "$GITHUB_ENV"
+      - run: python -m pip install pytest pyinstaller -e dependencies/codex-channels/native -e dependencies/codex-mobile/native -e ./native
+      - run: python -m pytest dependencies/codex-channels/native/tests -q
+      - run: python native/tests/smoke.py
+      - name: 打包
+        run: python dependencies/codex-channels/native/tools/build.py --product workbench --root . --remote-root dependencies/codex-mobile
+      - name: 从打包程序启动离线模式
+        shell: python
+        run: |
+          import sys, pathlib, subprocess
+          name = 'Codex 工作台'
+          bundle = pathlib.Path('dist')
+          exe = bundle / name / (name + ('.exe' if sys.platform=='win32' else ''))
+          if sys.platform=='darwin':
+              exe = bundle / (name+'.app') / 'Contents/MacOS' / name
+          shot = bundle / 'mock.png'
+          subprocess.run([str(exe.resolve()), '--smoke-screenshot', str(shot.resolve())],check=True,timeout=65)
+          assert shot.stat().st_size > 1000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/*-安装程序.exe
+            dist/*.dmg
+            dist/*.AppImage
+
+  release:
+    needs: [desktop]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: packages
+          merge-multiple: true
+      - name: 发布安装包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -f 'packages/Codex 工作台-安装程序.exe'
+          test -f 'packages/Codex 工作台.dmg'
+          test -f 'packages/Codex 工作台.AppImage'
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 工作台 $GITHUB_REF_NAME" --notes-file RELEASE.md packages/*
